@@ -1,241 +1,275 @@
 import OMAStatements.S_mo_404976
-import Mathlib
 
-/-!
-Bjorner's theorem: the right weak order is containment of left inversion sets.
-The forward direction is the subadditivity of the length.  For the converse we prove the strong
-exchange property (every left inversion of `π ω`, `ω` reduced, occurs in the left inversion
-sequence of `ω`) with the Bjorner-Brenti permutation representation of `W` on `W × ZMod 2`
-(`s` acts by `(t, e) ↦ (s t s, e + [t = s])`), and then argue by induction on a reduced word of `u`.
--/
+-- Use the signed conjugation action of the Coxeter group on its reflections.
+-- The signs record left inversions and permit induction on a reduced prefix.
 
-open CoxeterSystem in
-theorem OMA.solution : type_of% @OMA.S_mo_404976.main := by
-  intro B W _ M cs u w
-  classical
-  -- the involutions
-  have hinv : ∀ i : B, Function.Involutive (fun x : W × ZMod 2 =>
-      ((cs.simple i * x.1 * cs.simple i, x.2 + if x.1 = cs.simple i then 1 else 0) : W × ZMod 2)) := by
-    intro i
-    rintro ⟨a, e⟩
-    have h1 : cs.simple i * (cs.simple i * a * cs.simple i) * cs.simple i = a := by
-      simp only [mul_assoc, cs.simple_mul_simple_self, mul_one, cs.simple_mul_simple_cancel_left]
-    have h2 : cs.simple i * a * cs.simple i = cs.simple i ↔ a = cs.simple i := by
-      constructor
-      · intro h
-        rw [← h1, h, cs.simple_mul_simple_self, one_mul]
-      · intro h
-        rw [h, cs.simple_mul_simple_self, one_mul]
-    dsimp only
-    simp only [h1, h2]
-    by_cases h : a = cs.simple i
-    · rw [if_pos h, add_assoc, CharTwo.add_self_eq_zero, add_zero]
-    · rw [if_neg h, add_zero, add_zero]
-  obtain ⟨f, hf⟩ : ∃ f : B → Equiv.Perm (W × ZMod 2), ∀ i a e, f i (a, e) =
-      (cs.simple i * a * cs.simple i, e + if a = cs.simple i then 1 else 0) :=
-    ⟨fun i => Function.Involutive.toPerm _ (hinv i), fun _ _ _ => rfl⟩
-  -- the action of a word
-  have F : ∀ (ω : List B) (t : W) (e : ZMod 2), (ω.map f).prod (t, e) =
-      (cs.wordProd ω * t * (cs.wordProd ω)⁻¹, e + (((cs.rightInvSeq ω).count t : ℕ) : ZMod 2)) := by
-    intro ω
-    induction ω with
-    | nil => intro t e; simp
-    | cons i ω ih =>
-      intro t e
-      rw [List.map_cons, List.prod_cons, Equiv.Perm.mul_apply, ih, hf]
-      have hiff : cs.wordProd ω * t * (cs.wordProd ω)⁻¹ = cs.simple i ↔
-          (cs.wordProd ω)⁻¹ * cs.simple i * cs.wordProd ω = t := by
-        constructor
-        · intro h
-          rw [← h]
-          group
-        · intro h
-          rw [← h]
-          group
-      refine Prod.mk_inj.2 ⟨?_, ?_⟩
-      · rw [cs.wordProd_cons, mul_inv_rev, cs.inv_simple]
-        group
-      · rw [CoxeterSystem.rightInvSeq, List.count_cons]
-        by_cases hP : cs.wordProd ω * t * (cs.wordProd ω)⁻¹ = cs.simple i
-        · have hQ : ((cs.wordProd ω)⁻¹ * cs.simple i * cs.wordProd ω == t) = true :=
-            beq_iff_eq.2 (hiff.1 hP)
-          rw [if_pos hP, if_pos hQ, Nat.cast_add, Nat.cast_one, add_assoc]
-        · have hQ : ¬ ((cs.wordProd ω)⁻¹ * cs.simple i * cs.wordProd ω == t) = true :=
-            fun h => hP (hiff.2 (beq_iff_eq.1 h))
-          rw [if_neg hP, if_neg hQ, Nat.cast_add, Nat.cast_zero, add_zero, add_zero]
-  -- the Coxeter relations hold
-  have hL : M.IsLiftable f := by
-    intro i i'
-    have hw : ∀ m : ℕ, (((alternatingWord i' i (2 * m)).reverse).map f).prod = (f i * f i') ^ m := by
-      intro m
-      induction m with
-      | zero => simp [alternatingWord]
-      | succ m ih =>
-        rw [show 2 * (m + 1) = 2 * m + 1 + 1 by ring, alternatingWord_succ', alternatingWord_succ',
-          if_neg (show ¬ Even (2 * m + 1) by rintro ⟨r, hr⟩; omega), if_pos (even_two_mul m),
-          List.reverse_cons, List.reverse_cons, List.map_append, List.map_append, List.prod_append,
-          List.prod_append, ih, List.map_singleton, List.map_singleton, List.prod_singleton,
-          List.prod_singleton, pow_succ, mul_assoc]
-    have hpow : ∀ k : ℕ, cs.wordProd (alternatingWord i i' (2 * k + 1)) =
-        cs.simple i' * (cs.simple i * cs.simple i') ^ k := by
-      intro k
-      rw [cs.prod_alternatingWord_eq_mul_pow,
-        if_neg (show ¬ Even (2 * k + 1) by rintro ⟨r, hr⟩; omega),
-        show (2 * k + 1) / 2 = k by omega]
-    have hp1 : cs.wordProd (alternatingWord i' i (2 * M i i')) = 1 := by
-      rw [cs.prod_alternatingWord_eq_mul_pow, if_pos (even_two_mul _), one_mul,
-        Nat.mul_div_cancel_left _ two_pos, cs.simple_mul_simple_pow']
-    obtain ⟨L, hLe⟩ : ∃ L, L = cs.leftInvSeq (alternatingWord i' i (2 * M i i')) := ⟨_, rfl⟩
-    have hlen : L.length = 2 * M i i' := by
-      rw [hLe, cs.length_leftInvSeq, length_alternatingWord]
-    have hent : ∀ (k : ℕ) (hk : k < L.length),
-        L[k] = cs.simple i' * (cs.simple i * cs.simple i') ^ k := by
-      intro k hk
-      subst hLe
-      rw [cs.getElem_leftInvSeq_alternatingWord i' i (M i i') k (by omega), hpow]
-    have hdt : L.drop (M i i') = L.take (M i i') := by
-      apply List.ext_getElem
-      · rw [List.length_drop, List.length_take, hlen]
-        omega
-      · intro n h1 h2
-        rw [List.getElem_drop, List.getElem_take, hent, hent, pow_add,
-          cs.simple_mul_simple_pow, one_mul]
-    have hcount : ∀ t : W, ((L.count t : ℕ) : ZMod 2) = 0 := by
-      intro t
-      rw [← List.take_append_drop (M i i') L, List.count_append, hdt, Nat.cast_add,
-        CharTwo.add_self_eq_zero]
-    rw [← hw (M i i')]
-    apply Equiv.ext
-    rintro ⟨t, e⟩
-    rw [F, cs.wordProd_reverse, hp1, cs.rightInvSeq_reverse, List.count_reverse, ← hLe, hcount]
-    simp
-  obtain ⟨Φ, hΦs⟩ : ∃ Φ : W →* Equiv.Perm (W × ZMod 2), ∀ i, Φ (cs.simple i) = f i :=
-    ⟨cs.lift ⟨f, hL⟩, fun i => cs.lift_apply_simple hL i⟩
-  have hΦ : ∀ ω : List B, Φ (cs.wordProd ω) = (ω.map f).prod := by
-    intro ω
-    induction ω with
-    | nil => simp
-    | cons i ω ih => rw [cs.wordProd_cons, map_mul, ih, hΦs, List.map_cons, List.prod_cons]
-  have G : ∀ (x t : W) (e : ZMod 2), Φ x (t, e) = (x * t * x⁻¹, e + (Φ x (t, 0)).2) := by
-    intro x t e
-    obtain ⟨ω, rfl⟩ := cs.wordProd_surjective x
-    rw [hΦ, F, F]
-    simp only [zero_add]
-  have hz2 : ∀ a b : ZMod 2, 0 + a + b = 0 → 0 + a + 1 + b = 1 := by decide
-  have hz1 : ∀ c : ZMod 2, (0 : ZMod 2) = 1 + c → c = 1 := by decide
-  have key : ∀ t : W, cs.IsReflection t → (Φ t (t, 0)).2 = 1 := by
-    rintro t ⟨v, j, rfl⟩
-    have e2 : Φ v (Φ v⁻¹ (v * cs.simple j * v⁻¹, 0)) = (v * cs.simple j * v⁻¹, 0) := by
-      rw [← Equiv.Perm.mul_apply, ← map_mul, mul_inv_cancel, map_one, Equiv.Perm.one_apply]
-    have hfirst : v⁻¹ * (v * cs.simple j * v⁻¹) * v⁻¹⁻¹ = cs.simple j := by group
-    rw [G v⁻¹ (v * cs.simple j * v⁻¹) 0, hfirst, G v (cs.simple j)] at e2
-    have e3 := (Prod.mk_inj.1 e2).2
-    rw [map_mul, map_mul, Equiv.Perm.mul_apply, Equiv.Perm.mul_apply,
-      G v⁻¹ (v * cs.simple j * v⁻¹) 0, hfirst, hΦs, hf, if_pos rfl, cs.simple_mul_simple_self,
-      one_mul, G v (cs.simple j)]
-    exact hz2 _ _ e3
-  -- strong exchange
-  have EX : ∀ ω : List B, cs.IsReduced ω → ∀ t : W,
-      cs.IsRightInversion (cs.wordProd ω) t → t ∈ cs.rightInvSeq ω := by
-    intro ω hω t ht
-    by_contra hnot
-    obtain ⟨ω', hω', hw'⟩ := cs.exists_isReduced (cs.wordProd ω * t)
-    have c0 : (Φ (cs.wordProd ω) (t, 0)).2 = 0 := by
-      rw [hΦ, F, List.count_eq_zero_of_not_mem hnot, Nat.cast_zero, add_zero]
-    have hw1 : cs.wordProd ω = cs.wordProd ω' * t := by
-      rw [← hw', mul_assoc, ht.1.mul_self, mul_one]
-    have c1 : (Φ (cs.wordProd ω) (t, 0)).2 = 1 + (Φ (cs.wordProd ω') (t, 0)).2 := by
-      rw [hw1, map_mul, Equiv.Perm.mul_apply, G t t 0, key t ht.1, mul_inv_cancel_right,
-        G (cs.wordProd ω') t (0 + 1)]
-      simp only [zero_add]
-    have c2 : (Φ (cs.wordProd ω') (t, 0)).2 = 1 := hz1 _ (c0.symm.trans c1)
-    have hmem : t ∈ cs.rightInvSeq ω' := by
-      by_contra hn
-      rw [hΦ, F, List.count_eq_zero_of_not_mem hn] at c2
-      simp at c2
-    have h4 := (cs.isRightInversion_of_mem_rightInvSeq hω' hmem).2
-    rw [← hw', mul_assoc, ht.1.mul_self, mul_one] at h4
-    have h5 := ht.2
+namespace OMACoxeter
+open CoxeterSystem
+
+variable {B W : Type*} [Group W] {M : CoxeterMatrix B} (cs : CoxeterSystem M W)
+private theorem conj_simple_self (i : B) (t : W) :
+    cs.simple i * (cs.simple i * t * cs.simple i) * cs.simple i = t := by
+  simp [cs.simple_mul_simple_self, mul_assoc]
+
+private theorem conj_simple_eq_simple (i : B) (t : W) :
+    cs.simple i * t * cs.simple i = cs.simple i ↔ t = cs.simple i := by
+  constructor
+  · intro h
+    simpa [conj_simple_self, cs.simple_mul_simple_self] using
+      congrArg (fun z => cs.simple i * z * cs.simple i) h
+  · rintro rfl
+    simp [cs.simple_mul_simple_self]
+
+variable [DecidableEq W]
+
+private def signStep (i : B) (x : W × Bool) : W × Bool :=
+  (cs.simple i * x.1 * cs.simple i, x.2 ^^ decide (x.1 = cs.simple i))
+
+private theorem signStep_involutive (i : B) : Function.Involutive (signStep cs i) := by
+  rintro ⟨t,b⟩
+  apply Prod.ext
+  · exact conj_simple_self cs i t
+  · change ((b ^^ decide (t = cs.simple i)) ^^
+      decide (cs.simple i * t * cs.simple i = cs.simple i)) = b
+    simp only [conj_simple_eq_simple, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+
+private def signPerm (i : B) : Equiv.Perm (W × Bool) :=
+  (signStep_involutive cs i).toPerm _
+
+private theorem signPerm_inv (i : B) : (signPerm cs i)⁻¹ = signPerm cs i := rfl
+
+private def signedWord (ω : List B) : Equiv.Perm (W × Bool) :=
+  (ω.map (signPerm cs)).prod
+
+private theorem signedWord_cons (i : B) (ω : List B) :
+    signedWord cs (i :: ω) = signPerm cs i * signedWord cs ω := rfl
+
+private theorem signedWord_inv_cons (i : B) (ω : List B) (t : W) (b : Bool) :
+    ((signedWord cs (i :: ω))⁻¹) (t,b) =
+      ((signedWord cs ω)⁻¹)
+        (cs.simple i * t * cs.simple i, b ^^ decide (t = cs.simple i)) := by
+  rw [signedWord_cons, mul_inv_rev, signPerm_inv]
+  rfl
+
+private theorem signedWord_inv_fst (ω : List B) (t : W) (b : Bool) :
+    (((signedWord cs ω)⁻¹) (t,b)).1 = (cs.wordProd ω)⁻¹ * t * cs.wordProd ω := by
+  induction ω generalizing t b with
+  | nil => simp [signedWord]
+  | cons i ω ih => rw [signedWord_inv_cons, ih, cs.wordProd_cons, mul_inv_rev, cs.inv_simple]; simp [mul_assoc]
+
+private theorem signedWord_inv_snd (ω : List B) (t : W) (b : Bool) :
+    (((signedWord cs ω)⁻¹) (t,b)).2 = (b ^^ decide ((cs.leftInvSeq ω).count t % 2 = 1)) := by
+  induction ω generalizing t b with
+  | nil => simp [signedWord]
+  | cons i ω ih =>
+    rw [signedWord_inv_cons, ih, CoxeterSystem.leftInvSeq, List.count_cons]
+    have hc : ((cs.leftInvSeq ω).map (MulAut.conj (cs.simple i))).count t =
+        (cs.leftInvSeq ω).count (cs.simple i * t * cs.simple i) := by
+      have he : MulAut.conj (cs.simple i) (cs.simple i * t * cs.simple i) = t := by
+        rw [MulAut.conj_apply, cs.inv_simple, conj_simple_self]
+      nth_rw 1 [← he]
+      exact List.count_map_of_injective _ _ (MulAut.conj (cs.simple i)).injective _
+    rw [hc]
+    by_cases ht : t = cs.simple i
+    · subst t
+      rw [cs.simple_mul_simple_self, one_mul]
+      set n := (cs.leftInvSeq ω).count (cs.simple i)
+      by_cases hpar : n % 2 = 1
+      · have hn : ¬ (n + 1) % 2 = 1 := by omega
+        cases b <;> simp [hpar, hn]
+      · have hn : (n + 1) % 2 = 1 := by omega
+        cases b <;> simp [hpar, hn]
+    · simp [ht, Ne.symm ht]
+
+private theorem signedWord_alt (i j : B) (m : ℕ) :
+    signedWord cs (alternatingWord i j (2*m)) = (signPerm cs i * signPerm cs j) ^ m := by
+  induction m with
+  | zero => simp [alternatingWord, signedWord]
+  | succ m ih =>
+    rw [show 2*(m+1) = 2*m+1+1 by omega, alternatingWord_succ', alternatingWord_succ']
+    simp [parity_simps, signedWord_cons, ih, pow_succ', mul_assoc]
+
+omit [DecidableEq W] in
+private theorem alt_reflection_period (i j : B) (k : ℕ) :
+    cs.wordProd (alternatingWord j i (2 * (k + M i j) + 1)) =
+      cs.wordProd (alternatingWord j i (2 * k + 1)) := by
+  simp only [cs.prod_alternatingWord_eq_mul_pow]
+  rw [if_neg (by simp [parity_simps] : ¬Even (2 * (k + M i j) + 1)), if_neg (by simp [parity_simps] : ¬Even (2 * k + 1))]
+  rw [show (2 * (k + M i j) + 1) / 2 = k + M i j by omega,
+    show (2*k+1)/2 = k by omega, pow_add, cs.simple_mul_simple_pow' i j, mul_one]
+
+omit [DecidableEq W] in
+private theorem alt_reflection_halves (i j : B) :
+    let L := cs.leftInvSeq (alternatingWord i j (2 * M i j))
+    L.drop (M i j) = L.take (M i j) := by
+  let m := M i j
+  let L := cs.leftInvSeq (alternatingWord i j (2*m))
+  change L.drop m = L.take m
+  have hlen : L.length = 2*m := by simp [L]
+  apply List.ext_getElem
+  · simp [hlen]; omega
+  · intro k h1 h2
+    have hk : k < m := by simp [hlen] at h2; omega
+    simp only [List.getElem_drop, List.getElem_take]
+    dsimp only [L]
+    rw [cs.getElem_leftInvSeq_alternatingWord i j m (m+k) (by omega),
+      cs.getElem_leftInvSeq_alternatingWord i j m k (by omega), add_comm m k]
+    exact alt_reflection_period cs i j k
+
+private theorem signPerm_liftable : M.IsLiftable (signPerm cs) := by
+  intro i j
+  let m := M i j
+  let ω := alternatingWord i j (2*m)
+  have hω : cs.wordProd ω = 1 := by
+    simp [ω, m, cs.prod_alternatingWord_eq_mul_pow, cs.simple_mul_simple_pow]
+  have hprod : signedWord cs ω = (signPerm cs i * signPerm cs j)^m := by
+    simp [ω, signedWord_alt]
+  rw [← hprod, ← inv_eq_one]
+  apply Equiv.ext
+  rintro ⟨t,b⟩
+  apply Prod.ext
+  · rw [signedWord_inv_fst, hω]; simp
+  · rw [signedWord_inv_snd]
+    have hh := alt_reflection_halves cs i j
+    change (cs.leftInvSeq ω).drop m = (cs.leftInvSeq ω).take m at hh
+    have hsplit := List.take_append_drop m (cs.leftInvSeq ω)
+    rw [hh] at hsplit
+    have he := congrArg (List.count t) hsplit
+    simp only [List.count_append] at he
+    have hz : ¬ (cs.leftInvSeq ω).count t % 2 = 1 := by omega
+    simp [hz]
+
+
+private def signedAction : W →* Equiv.Perm (W × Bool) :=
+  cs.lift ⟨signPerm cs, signPerm_liftable cs⟩
+
+private theorem signedAction_simple (i : B) :
+    signedAction cs (cs.simple i) = signPerm cs i := by
+  exact cs.lift_apply_simple (signPerm_liftable cs) i
+
+private theorem signedAction_word (ω : List B) :
+    signedAction cs (cs.wordProd ω) = signedWord cs ω := by
+  induction ω with
+  | nil => simp [signedWord]
+  | cons i ω ih => rw [cs.wordProd_cons, map_mul, signedAction_simple, ih, signedWord_cons]
+
+private def signBool (w t : W) : Bool :=
+  (((signedAction cs w)⁻¹) (t,false)).2
+
+private theorem signedAction_inv_apply (w t : W) (b : Bool) :
+    ((signedAction cs w)⁻¹) (t,b) = (w⁻¹ * t * w, b ^^ signBool cs w t) := by
+  obtain ⟨ω, _, rfl⟩ := cs.exists_isReduced w
+  apply Prod.ext
+  · simp only [signedAction_word]
+    exact signedWord_inv_fst cs ω t b
+  · unfold signBool
+    simp only [signedAction_word, signedWord_inv_snd, Bool.false_xor]
+
+private theorem signBool_mul (u w t : W) :
+    signBool cs (u * w) t = (signBool cs u t ^^ signBool cs w (u⁻¹ * t * u)) := by
+  unfold signBool at ⊢
+  rw [map_mul, mul_inv_rev]
+  change (((signedAction cs w)⁻¹) (((signedAction cs u)⁻¹) (t,false))).2 = _
+  simp only [signedAction_inv_apply, Bool.false_xor]
+
+private theorem signBool_simple (i : B) (t : W) :
+    signBool cs (cs.simple i) t = decide (t = cs.simple i) := by
+  unfold signBool
+  rw [signedAction_simple, signPerm_inv]
+  exact Bool.false_xor _
+
+private theorem signBool_self (t : W) (ht : cs.IsReflection t) : signBool cs t t = true := by
+  obtain ⟨u,i,rfl⟩ := ht
+  have h1 : u⁻¹ * (u * cs.simple i * u⁻¹) * u = cs.simple i := by group
+  have h2 : (u * cs.simple i)⁻¹ * (u * cs.simple i * u⁻¹) * (u * cs.simple i) = cs.simple i := by
+    simp [mul_inv_rev, cs.inv_simple, mul_assoc]
+  rw [signBool_mul, signBool_mul, h1, h2, signBool_simple]
+  have h0 : signBool cs (u * u⁻¹) (u * cs.simple i * u⁻¹) = false := by
+    simp [signBool]
+  rw [signBool_mul, h1] at h0
+  cases hu : signBool cs u (u * cs.simple i * u⁻¹) <;>
+    cases hv : signBool cs u⁻¹ (cs.simple i) <;> simp_all
+
+private theorem leftInv_of_signBool {w t : W} (h : signBool cs w t = true) :
+    cs.IsLeftInversion w t := by
+  obtain ⟨ω, hω, rfl⟩ := cs.exists_isReduced w
+  rw [signBool, signedAction_word, signedWord_inv_snd] at h
+  apply cs.isLeftInversion_of_mem_leftInvSeq hω
+  by_contra hn
+  simp [List.count_eq_zero_of_not_mem hn] at h
+
+private theorem signBool_of_leftInv {w t : W} (h : cs.IsLeftInversion w t) :
+    signBool cs w t = true := by
+  by_contra hn
+  have hfalse : signBool cs w t = false := Bool.eq_false_of_not_eq_true hn
+  have he : t⁻¹ * t * t = t := by group
+  have hmark : signBool cs (t*w) t = true := by
+    rw [signBool_mul, signBool_self cs t h.1, he, hfalse]
+    decide
+  have hh := (leftInv_of_signBool cs hmark).2
+  rw [← mul_assoc, h.1.mul_self, one_mul] at hh
+  exact Nat.lt_asymm h.2 hh
+
+private theorem leftInv_simple_mul_iff {i : B} {w t : W} (ht : t ≠ cs.simple i) :
+    cs.IsLeftInversion (cs.simple i * w) (cs.simple i * t * cs.simple i) ↔
+      cs.IsLeftInversion w t := by
+  have hs : cs.simple i * t * cs.simple i ≠ cs.simple i := by
+    exact mt (conj_simple_eq_simple cs i t).mp ht
+  have hsnd : signBool cs (cs.simple i * w) (cs.simple i * t * cs.simple i) =
+      signBool cs w t := by
+    rw [signBool_mul, signBool_simple, cs.inv_simple, conj_simple_self]
+    simp [hs]
+  exact ⟨fun h => leftInv_of_signBool cs (hsnd ▸ signBool_of_leftInv cs h),
+    fun h => leftInv_of_signBool cs (hsnd.symm ▸ signBool_of_leftInv cs h)⟩
+
+private theorem weakBackward (ω : List B) (w : W) (hω : cs.IsReduced ω)
+    (h : ∀ t : W, cs.IsLeftInversion (cs.wordProd ω) t → cs.IsLeftInversion w t) :
+    cs.length w = cs.length (cs.wordProd ω) + cs.length ((cs.wordProd ω)⁻¹ * w) := by
+  induction ω generalizing w with
+  | nil => simp
+  | cons i ω ih =>
+    have htail : cs.IsReduced ω := by simpa using hω.drop 1
+    have hcons : cs.length (cs.simple i * cs.wordProd ω) = cs.length (cs.wordProd ω) + 1 := by
+      rw [← cs.wordProd_cons, hω.eq, htail.eq, List.length_cons]
+    have hs : cs.IsLeftInversion (cs.wordProd (i :: ω)) (cs.simple i) :=
+      cs.isLeftInversion_of_mem_leftInvSeq hω (by simp [CoxeterSystem.leftInvSeq])
+    have hdec : cs.length (cs.simple i*w) + 1 = cs.length w := by
+      have hlt := (h _ hs).2
+      rcases cs.length_simple_mul w i with he | he
+      · omega
+      · exact he
+    have htw : cs.simple i * (cs.simple i * w) = w := by
+      rw [← mul_assoc, cs.simple_mul_simple_self, one_mul]
+    have hsub : ∀ t : W, cs.IsLeftInversion (cs.wordProd ω) t →
+        cs.IsLeftInversion (cs.simple i * w) t := by
+      intro t ht
+      have htne : t ≠ cs.simple i := by
+        intro he
+        rw [he] at ht
+        exact (not_lt_of_ge (by omega)) ht.2
+      have hh := (leftInv_simple_mul_iff cs (i := i) (w := cs.wordProd ω) htne).mpr ht
+      rw [← cs.wordProd_cons] at hh
+      have hw := h _ hh
+      rw [← htw] at hw
+      exact (leftInv_simple_mul_iff cs htne).mp hw
+    have hrec := ih (cs.simple i*w) htail hsub
+    rw [cs.wordProd_cons, hcons, mul_inv_rev, cs.inv_simple, mul_assoc]
     omega
-  have LEX : ∀ ω : List B, cs.IsReduced ω → ∀ t : W,
-      cs.IsLeftInversion (cs.wordProd ω) t ↔ t ∈ cs.leftInvSeq ω := by
-    intro ω hω t
-    constructor
-    · intro h
-      have h2 : cs.IsRightInversion (cs.wordProd ω.reverse) t := by
-        rw [cs.wordProd_reverse, cs.isRightInversion_inv_iff]
-        exact h
-      have h3 := EX ω.reverse hω.reverse t h2
-      rw [cs.rightInvSeq_reverse, List.mem_reverse] at h3
-      exact h3
-    · exact cs.isLeftInversion_of_mem_leftInvSeq hω
-  have claim : ∀ ω : List B, cs.IsReduced ω → ∀ w : W,
-      (∀ t, cs.IsLeftInversion (cs.wordProd ω) t → cs.IsLeftInversion w t) →
-      cs.length w = cs.length (cs.wordProd ω) + cs.length ((cs.wordProd ω)⁻¹ * w) := by
-    intro ω
-    induction ω with
-    | nil => intro _ w _; simp
-    | cons i ω ih =>
-      intro hω w hsub
-      have hω' : cs.IsReduced ω := hω.drop 1
-      have hs : cs.IsLeftInversion w (cs.simple i) :=
-        hsub _ ((LEX _ hω _).2 (by simp [CoxeterSystem.leftInvSeq]))
-      have e2 : cs.length w = cs.length (cs.simple i * w) + 1 := by
-        have := hs.2
-        rcases cs.length_simple_mul w i with h | h <;> omega
-      obtain ⟨ρ, hρ, hρw⟩ := cs.exists_isReduced (cs.simple i * w)
-      have hprod : cs.wordProd (i :: ρ) = w := by
-        rw [cs.wordProd_cons, ← hρw, cs.simple_mul_simple_cancel_left]
-      have hred : cs.IsReduced (i :: ρ) := by
-        show cs.length (cs.wordProd (i :: ρ)) = (i :: ρ).length
-        have hρ' : cs.length (cs.wordProd ρ) = ρ.length := hρ
-        rw [hprod, List.length_cons, ← hρ', ← hρw]
-        exact e2
-      have hnd : cs.simple i ∉ List.map (MulAut.conj (cs.simple i)) (cs.leftInvSeq ω) := by
-        have := CoxeterSystem.IsReduced.nodup_leftInvSeq cs hω
-        rw [CoxeterSystem.leftInvSeq, List.nodup_cons] at this
-        exact this.1
-      have hsub' : ∀ t, cs.IsLeftInversion (cs.wordProd ω) t →
-          cs.IsLeftInversion (cs.simple i * w) t := by
-        intro t ht
-        have htm : t ∈ cs.leftInvSeq ω := (LEX ω hω' t).1 ht
-        have hmem : MulAut.conj (cs.simple i) t ∈ cs.leftInvSeq (i :: ω) := by
-          rw [CoxeterSystem.leftInvSeq]
-          exact List.mem_cons_of_mem _ (List.mem_map.2 ⟨t, htm, rfl⟩)
-        have hne : MulAut.conj (cs.simple i) t ≠ cs.simple i := by
-          intro h
-          have hm : MulAut.conj (cs.simple i) t ∈
-              List.map (MulAut.conj (cs.simple i)) (cs.leftInvSeq ω) := List.mem_map.2 ⟨t, htm, rfl⟩
-          rw [h] at hm
-          exact hnd hm
-        have hwi := hsub _ ((LEX _ hω _).2 hmem)
-        rw [← hprod] at hwi
-        have hw_in := (LEX (i :: ρ) hred _).1 hwi
-        rw [CoxeterSystem.leftInvSeq] at hw_in
-        rcases List.mem_cons.1 hw_in with h | h
-        · exact absurd h hne
-        · obtain ⟨t', ht', he⟩ := List.mem_map.1 h
-          have htt : t' = t := (MulAut.conj (cs.simple i)).injective he
-          rw [htt] at ht'
-          rw [hρw]
-          exact (LEX ρ hρ t).2 ht'
-      have := ih hω' (cs.simple i * w) hsub'
-      have e1 : cs.length (cs.simple i * cs.wordProd ω) = cs.length (cs.wordProd ω) + 1 := by
-        have h1 : cs.length (cs.wordProd (i :: ω)) = (i :: ω).length := hω
-        have h2 : cs.length (cs.wordProd ω) = ω.length := hω'
-        rw [cs.wordProd_cons, List.length_cons] at h1
-        rw [h1, h2]
-      rw [cs.wordProd_cons, mul_inv_rev, cs.inv_simple, mul_assoc]
-      omega
-  show cs.length w = cs.length u + cs.length (u⁻¹ * w) ↔ _
+
+end OMACoxeter
+
+
+theorem OMA.solution : type_of% @OMA.S_mo_404976.main := by
+  classical
+  intro B W _ M cs u w
   constructor
   · intro h t ht
-    have ht' : cs.IsLeftInversion u t := ht
-    show cs.IsLeftInversion w t
-    have h1 := cs.length_mul_le (t * u) (u⁻¹ * w)
-    rw [show t * u * (u⁻¹ * w) = t * w by group] at h1
-    have h2 := ht'.2
-    exact ⟨ht'.1, by omega⟩
-  · intro hsub
+    change cs.length w = cs.length u + cs.length (u⁻¹ * w) at h
+    change cs.IsLeftInversion u t at ht
+    change cs.IsLeftInversion w t
+    have hle := cs.length_mul_le (t * u) (u⁻¹ * w)
+    rw [show t * u * (u⁻¹ * w) = t * w by group] at hle
+    exact ⟨ht.1, by have := ht.2; omega⟩
+  · intro h
     obtain ⟨ω, hω, rfl⟩ := cs.exists_isReduced u
-    exact claim ω hω w (fun t ht => hsub ht)
+    exact OMACoxeter.weakBackward cs ω w hω (fun t ht => h (show t ∈ OMA.S_mo_404976.invSet cs (cs.wordProd ω) from ht))
